@@ -97,6 +97,13 @@ public class ReportingView extends JPanel implements MenuActivatable {
     private final WeekSelectorPanel weekSelector = new WeekSelectorPanel(this::load);
     /** 양식 설정 버튼과 주간 사이의 간격. 주간을 숨기면 함께 숨긴다. */
     private final Component weekGap = Box.createHorizontalStrut(GAP);
+    /** 회계 연도 결산 보고서와 결산 세부 내역서의 결산일. 그 보고서에서만 보여주며, 두 보고서가 함께 쓴다. */
+    private final SettlementDatePanel settlementDatePanel = new SettlementDatePanel(this::load);
+    /**
+     * 양식 설정 버튼과 결산일 사이의 간격. 결산일을 숨기면 함께 숨긴다. 간격이 좁으면 양식 설정의 톱니바퀴가 "결산일"의 아이콘처럼 보이므로
+     * 다른 간격의 두 배로 띄운다.
+     */
+    private final Component settlementDateGap = Box.createHorizontalStrut(GAP * 2);
     private final PrimaryButton searchButton = new PrimaryButton("조회", ComponentSize.MEDIUM);
     private final IconButton templateButton = new IconButton(FontAwesomeSolid.COG, ComponentSize.MEDIUM);
     private final SecondaryButton pdfButton = new SecondaryButton("PDF 저장", ComponentSize.MEDIUM);
@@ -125,7 +132,7 @@ public class ReportingView extends JPanel implements MenuActivatable {
      * 조회한 보고서와 그 조회 조건. 인쇄하거나 저장할 때 화면의 선택이 아니라 실제로 보이는 보고서를 기준으로 삼기 위해 함께 보관한다.
      *
      * @param startDate 주간 보고서의 시작일. 그 밖의 보고서에서는 null
-     * @param endDate   주간 보고서의 종료일. 그 밖의 보고서에서는 null
+     * @param endDate   주간 보고서의 종료일, 또는 결산일이 있는 보고서의 결산일. 그 밖의 보고서에서는 null
      * @param composer  조회한 데이터를 서식에 따라 배치하는 함수. 서식을 바꾸면 이것으로 다시 배치한다.
      * @param fits      한 페이지에 담겼는지 여부. 한 페이지에 맞춤일 때만 의미가 있다.
      */
@@ -167,8 +174,9 @@ public class ReportingView extends JPanel implements MenuActivatable {
 
         saveTimer.setRepeats(false);
 
+        // 결산일은 결산 보고서와 결산 세부 내역서가 함께 쓰므로 보고서를 바꿔도 그대로 둔다.
         typeCombo.addActionListener(_ -> {
-            updateWeekVisibility();
+            updateConditionVisibility();
             load();
         });
         searchButton.addActionListener(_ -> load());
@@ -209,7 +217,8 @@ public class ReportingView extends JPanel implements MenuActivatable {
                 ComponentSize.MEDIUM);
         typeIcon.setToolTipText("보고서");
 
-        // 주간은 주간 보고서에서만 보이며, 숨겨져 있는 동안에는 앞의 간격도 함께 사라진다.
+        // 주간은 주간 보고서에서만, 결산일은 결산 보고서와 결산 세부 내역서에서만 보이며, 숨겨져 있는 동안에는 앞의 간격도 함께
+        // 사라진다.
         JPanel conditionPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         conditionPanel.setOpaque(false);
         conditionPanel.add(typeIcon);
@@ -221,6 +230,8 @@ public class ReportingView extends JPanel implements MenuActivatable {
         conditionPanel.add(templateButton);
         conditionPanel.add(weekGap);
         conditionPanel.add(weekSelector);
+        conditionPanel.add(settlementDateGap);
+        conditionPanel.add(settlementDatePanel);
 
         // 출력 버튼은 서식 줄의 오른쪽 끝, 곧 뷰어의 오른쪽 위에 둔다. 서식 줄 아래에 안내가 나타나도 위에 붙어 있도록
         // FlowLayout으로 감싼다.
@@ -240,7 +251,7 @@ public class ReportingView extends JPanel implements MenuActivatable {
         toolbar.setOpaque(false);
         toolbar.add(conditionPanel, BorderLayout.NORTH);
         toolbar.add(formatRow, BorderLayout.SOUTH);
-        updateWeekVisibility();
+        updateConditionVisibility();
         return toolbar;
     }
 
@@ -249,10 +260,12 @@ public class ReportingView extends JPanel implements MenuActivatable {
      */
     @Override
     public void onMenuSelected() {
-        // 주간은 회계 연도의 기간을 벗어날 수 없다. 회계 연도가 그대로여도 회계 연도 관리에서 기간을 고쳤을 수 있으므로 매번 맞춘다.
+        // 주간과 결산일은 회계 연도의 기간을 벗어날 수 없다. 회계 연도가 그대로여도 회계 연도 관리에서 기간을 고쳤을 수 있으므로 매번
+        // 맞춘다. 결산일은 기간이 바뀌면(회계 연도를 바꾼 경우 포함) 기본값(오늘)으로 돌아간다.
         FiscalYearDto fiscalYear = fiscalYearSelector.getSelectedFiscalYear();
         if (fiscalYear != null) {
             weekSelector.setLimits(fiscalYear.getStartDate(), fiscalYear.getEndDate());
+            settlementDatePanel.setLimits(fiscalYear.getStartDate(), fiscalYear.getEndDate());
         }
         // 주간 결산 요일은 설정 메뉴에서 바뀔 수 있으므로 매번 읽어 주간을 맞춘 뒤 조회한다.
         AsyncTask.run(viewer,
@@ -277,10 +290,17 @@ public class ReportingView extends JPanel implements MenuActivatable {
             return;
         }
 
-        // 주간 보고서만 기간을 쓴다. 주간은 수입/지출 관리의 "주간"과 같이 결산 요일의 다음 날부터 결산 요일까지이며,
-        // 회계 연도의 기간을 벗어난 부분은 빠진다.
+        // 주간 보고서는 주간을, 결산 보고서와 결산 세부 내역서는 결산일을 쓴다. 주간은 수입/지출 관리의 "주간"과 같이 결산 요일의
+        // 다음 날부터 결산 요일까지이며, 회계 연도의 기간을 벗어난 부분은 빠진다. 결산일은 종료일 자리에 담는다.
         final LocalDate startDate = type.isWeekly() ? weekSelector.getStartDate() : null;
-        final LocalDate endDate = type.isWeekly() ? weekSelector.getEndDate() : null;
+        final LocalDate endDate;
+        if (type.isWeekly()) {
+            endDate = weekSelector.getEndDate();
+        } else if (type.hasSettlementDate()) {
+            endDate = settlementDatePanel.getSettlementDate();
+        } else {
+            endDate = null;
+        }
         final ReportSettingDto cachedSetting = settings.get(type);
 
         // 글자 폭을 재서 페이지를 나누는 배치 작업도 화면이 멈추지 않도록 조회와 함께 백그라운드에서 한다.
@@ -322,7 +342,7 @@ public class ReportingView extends JPanel implements MenuActivatable {
      * 보고서의 데이터를 조회하고, 그 데이터를 서식에 따라 배치하는 함수를 돌려준다.
      *
      * @param startDate 주간 보고서의 시작일. 그 밖의 보고서에서는 쓰지 않는다.
-     * @param endDate   주간 보고서의 종료일. 그 밖의 보고서에서는 쓰지 않는다.
+     * @param endDate   주간 보고서의 종료일, 또는 결산 보고서와 결산 세부 내역서의 결산일. 그 밖의 보고서에서는 쓰지 않는다.
      */
     private Function<ReportStyle, ReportDocument> fetch(ReportType type, Long fiscalYearId, LocalDate startDate,
             LocalDate endDate) {
@@ -341,14 +361,14 @@ public class ReportingView extends JPanel implements MenuActivatable {
             yield style -> BudgetPlanReportComposer.compose(income, expense, template, style);
         }
         case ANNUAL_SETTLEMENT -> {
-            AnnualSettlementReportDto report = reportController.getAnnualSettlementReport(fiscalYearId);
+            AnnualSettlementReportDto report = reportController.getAnnualSettlementReport(fiscalYearId, endDate);
             yield style -> AnnualSettlementReportComposer.compose(report, template, style);
         }
         case SETTLEMENT_DETAIL -> {
             SettlementDetailReportDto income = reportController.getSettlementDetailReport(fiscalYearId,
-                    BudgetType.INCOME);
+                    BudgetType.INCOME, endDate);
             SettlementDetailReportDto expense = reportController.getSettlementDetailReport(fiscalYearId,
-                    BudgetType.EXPENSE);
+                    BudgetType.EXPENSE, endDate);
             yield style -> SettlementDetailReportComposer.compose(income, expense, template, style);
         }
         };
@@ -534,13 +554,17 @@ public class ReportingView extends JPanel implements MenuActivatable {
     }
 
     /**
-     * 주간은 주간 보고서에서만 쓰므로 그때만 보여준다. 양식 설정은 양식에서 정할 것이 있는 보고서에서만 켠다.
+     * 주간은 주간 보고서에서만, 결산일은 결산일이 있는 보고서에서만 쓰므로 그때만 보여준다. 양식 설정은 양식에서 정할 것이 있는 보고서에서만
+     * 켠다.
      */
-    private void updateWeekVisibility() {
+    private void updateConditionVisibility() {
         ReportType type = (ReportType) typeCombo.getSelectedItem();
         boolean weekly = type != null && type.isWeekly();
         weekSelector.setVisible(weekly);
         weekGap.setVisible(weekly);
+        boolean settlement = type != null && type.hasSettlementDate();
+        settlementDatePanel.setVisible(settlement);
+        settlementDateGap.setVisible(settlement);
         updateTemplateButton();
         revalidate();
     }

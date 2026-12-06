@@ -19,10 +19,10 @@ import org.church.steward.ui.view.report.layout.ReportTable.RowStyle;
 
 /**
  * 회계 연도 결산 세부 내역서를 배치한다. 수입 결산 세부 내역서와 지출 결산 세부 내역서를 차례로 묶은 보고서이며, 지출 내역서는 새
- * 페이지에서 시작한다. 두 내역서는 구분만 다르고 구성이 같다. 제목은 "회계 연도 결산 세부 내역서 (수입)"처럼 구분을 붙이고 그 아래에
- * 회계 연도의 이름과 기간을 적으며, 예산 표({@link BudgetListTable})의 칸 순서는 보고서
- * 양식({@link ReportTemplateDto})이 구분마다 정한다. 수입은 예산을 채운 정도(달성), 지출은 예산을 쓴 정도(집행)로
- * 부른다.
+ * 페이지에서 시작한다. 두 내역서는 구분만 다르고 구성이 같다. 제목은 "회계 연도 결산 세부 내역서 (수입)"처럼 구분을 붙여 가운데에
+ * 적고, 그 아래 가운데에 회계 연도의 이름과 결산 기간(회계 연도의 시작일부터 결산일까지)을 한 줄로 적으며, 예산
+ * 표({@link BudgetListTable})의 칸 순서는 보고서 양식({@link ReportTemplateDto})이 구분마다
+ * 정한다. 수입은 예산을 채운 정도(달성), 지출은 예산을 쓴 정도(집행)로 부른다.
  */
 public final class SettlementDetailReportComposer {
 
@@ -34,7 +34,8 @@ public final class SettlementDetailReportComposer {
 
     public static ReportDocument compose(SettlementDetailReportDto income, SettlementDetailReportDto expense,
             ReportTemplateDto template, ReportStyle style) {
-        ReportCanvas canvas = new ReportCanvas(String.format("%s %s", income.getFiscalYearName(), TITLE), style);
+        ReportCanvas canvas = new ReportCanvas(ReportStyles.settlementDocumentTitle(income.getFiscalYearName(), TITLE,
+                income.getFiscalYearStartDate(), income.getFiscalYearEndDate(), income.getSettlementDate()), style);
         draw(canvas, income, template);
         canvas.startNextPart();
         draw(canvas, expense, template);
@@ -48,8 +49,8 @@ public final class SettlementDetailReportComposer {
         String title = String.format("%s (%s)", TITLE, report.getType()
                 .getLabel());
 
-        ReportStyles.drawAnnualTitle(canvas, title, report.getFiscalYearName(), report.getFiscalYearStartDate(),
-                report.getFiscalYearEndDate());
+        ReportStyles.drawAnnualTitle(canvas, title, report.getFiscalYearName(), "결산 기간",
+                report.getFiscalYearStartDate(), report.getSettlementDate());
         ReportStyles.drawUnit(canvas, ReportStyles.BUDGET_TABLE_UNIT_SIZE);
 
         List<BudgetListTable.Row> rows = new ArrayList<>();

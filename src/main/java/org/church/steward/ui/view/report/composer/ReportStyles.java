@@ -26,7 +26,7 @@ final class ReportStyles {
     static final float BUDGET_TABLE_SIZE = 9f;
     static final float BUDGET_TABLE_UNIT_SIZE = 8f;
 
-    /** 회계 연도 단위 보고서에서 제목 아래에 회계 연도의 기간을 적는 글자의 크기 */
+    /** 회계 연도 단위 보고서에서 제목 아래에 회계 연도의 기간과 결산 기간을 적는 글자의 크기 */
     static final float SUBTITLE_SIZE = 9f;
 
     /** 제목과 그 아래 내용 사이의 간격 */
@@ -43,20 +43,36 @@ final class ReportStyles {
     }
 
     /**
-     * 회계 연도 단위 보고서의 제목을 놓고, 그 아래 가운데에 "회계 연도 : 2026년 (2026-01-01 ~ 2026-12-31)"처럼
-     * 회계 연도의 이름과 기간을 적은 뒤 제목 아래의 간격만큼 이동한다. 제목에는 회계 연도의 이름을 넣지 않는다.
+     * 회계 연도 단위 보고서(예산안, 결산 세부 내역서)의 제목을 놓고, 그 아래 가운데에 "회계 연도 : 2026년 / 기간 :
+     * 2026-01-01 ~ 2026-12-31"처럼 회계 연도의 이름과 기간을 한 줄로 적은 뒤 제목 아래의 간격만큼 이동한다. 제목에는 회계
+     * 연도의 이름을 넣지 않는다.
+     *
+     * @param periodLabel 기간의 이름. 예산안은 회계 연도의 기간이라 "기간", 결산 세부 내역서는 "결산 기간"이다.
      */
-    static void drawAnnualTitle(ReportCanvas canvas, String title, String fiscalYearName, LocalDate startDate,
-            LocalDate endDate) {
+    static void drawAnnualTitle(ReportCanvas canvas, String title, String fiscalYearName, String periodLabel,
+            LocalDate startDate, LocalDate endDate) {
         canvas.title(title, ANNUAL_TITLE_SIZE);
 
         Font font = canvas.getStyle()
                 .regular(SUBTITLE_SIZE);
         canvas.moveDown(ReportText.lineHeight(font) * SUBTITLE_GAP_RATIO);
-        canvas.text(String.format("회계 연도 : %s (%s)", fiscalYearName, ReportFormats.period(startDate, endDate)),
-                font, ReportAlign.CENTER,
+        canvas.text(String.format("회계 연도 : %s / %s : %s", fiscalYearName, periodLabel,
+                ReportFormats.period(startDate, endDate)), font, ReportAlign.CENTER,
                 (canvas.getLeft() + canvas.getRight()) / 2, canvas.getY() + ReportText.ascent(font));
         canvas.moveDown(ReportText.lineHeight(font) + TITLE_GAP);
+    }
+
+    /**
+     * 결산일이 있는 보고서의 문서 제목(PDF 파일 이름)을 "2026년 회계 연도 결산 보고서"처럼 만든다. 결산일이 회계 연도의 종료일이
+     * 아니면 같은 회계 연도의 다른 결산 기간과 구분되도록 " (2026-01-01 ~ 2026-06-30)"처럼 결산 기간을 붙인다.
+     */
+    static String settlementDocumentTitle(String fiscalYearName, String title, LocalDate fiscalYearStartDate,
+            LocalDate fiscalYearEndDate, LocalDate settlementDate) {
+        String documentTitle = String.format("%s %s", fiscalYearName, title);
+        if (settlementDate.equals(fiscalYearEndDate)) {
+            return documentTitle;
+        }
+        return String.format("%s (%s)", documentTitle, ReportFormats.period(fiscalYearStartDate, settlementDate));
     }
 
     /**

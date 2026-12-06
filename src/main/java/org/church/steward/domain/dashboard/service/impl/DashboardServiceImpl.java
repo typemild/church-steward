@@ -1,5 +1,6 @@
 package org.church.steward.domain.dashboard.service.impl;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -76,18 +77,28 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     public List<MonthlyTrendDto> getMonthlyTrend(Long fiscalYearId) {
+        return getMonthlyTrend(fiscalYearId, null);
+    }
+
+    @Override
+    public List<MonthlyTrendDto> getMonthlyTrend(Long fiscalYearId, LocalDate endDate) {
         FiscalYear fiscalYear = fiscalYearRepository.findById(fiscalYearId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회계 연도입니다."));
+        LocalDate lastDate = endDate != null ? endDate : fiscalYear.getEndDate();
         List<FinancialRecord> records = findRecords(fiscalYearId, null);
 
-        // 회계 연도 기간의 시작월부터 종료월까지는 내역이 없어도 보여준다.
+        // 회계 연도 기간의 시작월부터 종료일이 속한 달까지는 내역이 없어도 보여준다.
         Map<YearMonth, List<FinancialRecord>> recordsByMonth = new TreeMap<>();
-        YearMonth endMonth = YearMonth.from(fiscalYear.getEndDate());
+        YearMonth endMonth = YearMonth.from(lastDate);
         for (YearMonth month = YearMonth.from(fiscalYear.getStartDate()); !month.isAfter(endMonth); month = month
                 .plusMonths(1)) {
             recordsByMonth.put(month, new ArrayList<>());
         }
         for (FinancialRecord record : records) {
+            if (record.getDate()
+                    .isAfter(lastDate)) {
+                continue;
+            }
             recordsByMonth.computeIfAbsent(YearMonth.from(record.getDate()), _ -> new ArrayList<>())
                     .add(record);
         }

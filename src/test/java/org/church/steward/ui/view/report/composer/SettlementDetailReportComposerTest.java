@@ -1,6 +1,7 @@
 package org.church.steward.ui.view.report.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -17,7 +18,9 @@ import org.church.steward.domain.report.entity.ReportType;
 import org.church.steward.ui.view.report.layout.ReportCanvas;
 import org.church.steward.ui.view.report.layout.ReportDocument;
 import org.church.steward.ui.view.report.layout.ReportElement;
+import org.church.steward.ui.view.report.layout.ReportPaper;
 import org.church.steward.ui.view.report.layout.ReportStyle;
+import org.church.steward.ui.view.report.layout.ReportText;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -27,14 +30,24 @@ class SettlementDetailReportComposerTest {
     private static final ReportTemplateDto DEFAULT_TEMPLATE = ReportTemplateFixtures.createDefaultTemplate(
             ReportType.SETTLEMENT_DETAIL);
 
+    /** 회계 연도 "2026년"(2025-12-01 ~ 2026-11-30)의 종료일 */
+    private static final LocalDate FISCAL_YEAR_END = LocalDate.of(2026, 11, 30);
+
     private SettlementDetailReportDto report(BudgetType type, int rowCount) {
-        return report(type, rowCount, null);
+        return report(type, rowCount, null, FISCAL_YEAR_END);
+    }
+
+    private SettlementDetailReportDto report(BudgetType type, int rowCount, String remarks) {
+        return report(type, rowCount, remarks, FISCAL_YEAR_END);
     }
 
     /**
+     * 회계 연도 "2026년"(2025-12-01 ~ 2026-11-30)을 결산일에 결산한 내역서 데이터를 만든다.
+     *
      * @param remarks 모든 예산의 비고. null이면 비고가 없다.
      */
-    private SettlementDetailReportDto report(BudgetType type, int rowCount, String remarks) {
+    private SettlementDetailReportDto report(BudgetType type, int rowCount, String remarks,
+            LocalDate settlementDate) {
         List<BudgetExecutionDto> rows = new ArrayList<>();
         for (int i = 0; i < rowCount; i++) {
             rows.add(BudgetExecutionDto.builder()
@@ -50,7 +63,8 @@ class SettlementDetailReportComposerTest {
         return SettlementDetailReportDto.builder()
                 .fiscalYearName("2026년")
                 .fiscalYearStartDate(LocalDate.of(2025, 12, 1))
-                .fiscalYearEndDate(LocalDate.of(2026, 11, 30))
+                .fiscalYearEndDate(FISCAL_YEAR_END)
+                .settlementDate(settlementDate)
                 .type(type)
                 .rows(rows)
                 .totalBudgetedAmount(rowCount * 1_000_000L)
@@ -82,6 +96,18 @@ class SettlementDetailReportComposerTest {
                 .toList();
     }
 
+    private ReportElement.Text findText(ReportDocument document, String text) {
+        return textElementsOf(document).stream()
+                .filter(element -> element.text()
+                        .equals(text))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private double centerOf(ReportElement.Text element) {
+        return element.x() + ReportText.width(element.text(), element.font()) / 2;
+    }
+
     private double xOf(ReportDocument document, String text) {
         return textElementsOf(document).stream()
                 .filter(element -> element.text()
@@ -105,14 +131,29 @@ class SettlementDetailReportComposerTest {
     class ComposeTest {
 
         @Test
-        @DisplayName("문서 제목은 회계 연도의 이름을 넣은 회계 연도 결산 세부 내역서다")
-        void compose_SettlementDetail_UsesFiscalYearNameInDocumentTitle() {
+        @DisplayName("결산일이 회계 연도의 종료일이면 문서 제목은 회계 연도의 이름을 넣은 회계 연도 결산 세부 내역서다")
+        void compose_SettledOnFiscalYearEnd_UsesFiscalYearNameInDocumentTitle() {
             // When
             ReportDocument document = SettlementDetailReportComposer.compose(report(BudgetType.INCOME, 3),
                     report(BudgetType.EXPENSE, 3), DEFAULT_TEMPLATE, ReportStyle.DEFAULT);
 
             // Then
             assertThat(document.getTitle()).isEqualTo("2026년 회계 연도 결산 세부 내역서");
+        }
+
+        @Test
+        @DisplayName("결산일이 회계 연도의 종료일보다 앞서면 문서 제목에 결산 기간을 붙인다")
+        void compose_SettledBeforeFiscalYearEnd_AddsSettlementPeriodToDocumentTitle() {
+            // Given
+            LocalDate settlementDate = LocalDate.of(2026, 5, 31);
+
+            // When
+            ReportDocument document = SettlementDetailReportComposer.compose(
+                    report(BudgetType.INCOME, 3, null, settlementDate),
+                    report(BudgetType.EXPENSE, 3, null, settlementDate), DEFAULT_TEMPLATE, ReportStyle.DEFAULT);
+
+            // Then
+            assertThat(document.getTitle()).isEqualTo("2026년 회계 연도 결산 세부 내역서 (2025-12-01 ~ 2026-05-31)");
         }
 
         @Test
@@ -173,8 +214,24 @@ class SettlementDetailReportComposerTest {
         }
 
         @Test
-        @DisplayName("제목 아래에 회계 연도의 이름과 기간을 적는다")
-        void draw_Subtitle_WritesFiscalYearNameAndPeriod() {
+        @DisplayName("제목 아래 가운데에 회계 연도의 이름과 결산 기간을 한 줄로 적는다")
+        void draw_Subtitle_WritesFiscalYearNameAndSettlementPeriodCentered() {
+            // Given
+            SettlementDetailReportDto report = report(BudgetType.INCOME, 3, null, LocalDate.of(2026, 5, 31));
+
+            // When
+            ReportDocument document = drawAlone(report, DEFAULT_TEMPLATE);
+
+            // Then
+            ReportElement.Text title = findText(document, "회계 연도 결산 세부 내역서 (수입)");
+            ReportElement.Text subtitle = findText(document, "회계 연도 : 2026년 / 결산 기간 : 2025-12-01 ~ 2026-05-31");
+            assertThat(centerOf(subtitle)).isCloseTo(ReportPaper.WIDTH / 2, within(0.01));
+            assertThat(subtitle.baseline()).isGreaterThan(title.baseline());
+        }
+
+        @Test
+        @DisplayName("결산일이 회계 연도의 종료일이어도 결산 기간을 적는다")
+        void draw_SettledOnFiscalYearEnd_WritesSettlementPeriod() {
             // Given
             SettlementDetailReportDto report = report(BudgetType.INCOME, 3);
 
@@ -182,7 +239,24 @@ class SettlementDetailReportComposerTest {
             ReportDocument document = drawAlone(report, DEFAULT_TEMPLATE);
 
             // Then
-            assertThat(textsOf(document)).contains("회계 연도 : 2026년 (2025-12-01 ~ 2026-11-30)");
+            assertThat(textsOf(document)).contains("회계 연도 : 2026년 / 결산 기간 : 2025-12-01 ~ 2026-11-30");
+        }
+
+        @Test
+        @DisplayName("금액의 단위는 회계 연도와 결산 기간 줄 아래의 오른쪽 끝에 적는다")
+        void draw_Unit_WritesBelowSubtitleOnRight() {
+            // Given
+            SettlementDetailReportDto report = report(BudgetType.INCOME, 3);
+
+            // When
+            ReportDocument document = drawAlone(report, DEFAULT_TEMPLATE);
+
+            // Then
+            ReportElement.Text unit = findText(document, "(단위: 원)");
+            assertThat(unit.baseline()).isGreaterThan(findText(document,
+                    "회계 연도 : 2026년 / 결산 기간 : 2025-12-01 ~ 2026-11-30").baseline());
+            assertThat(unit.x() + ReportText.width(unit.text(), unit.font())).isCloseTo(ReportPaper.WIDTH
+                    - ReportPaper.MARGIN, within(0.01));
         }
 
         @Test

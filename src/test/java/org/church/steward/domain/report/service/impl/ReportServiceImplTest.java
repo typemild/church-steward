@@ -51,6 +51,10 @@ class ReportServiceImplTest {
     private static final Long PREVIOUS_ID = 5L;
     private static final LocalDate WEEK_START = LocalDate.of(2026, 10, 4);
     private static final LocalDate WEEK_END = LocalDate.of(2026, 10, 10);
+    /** 회계 연도의 종료일. 결산일을 이 날로 하면 회계 연도 전체를 집계한다. */
+    private static final LocalDate FISCAL_YEAR_END = LocalDate.of(2026, 12, 31);
+    /** 회계 연도의 중간에 둔 결산일 */
+    private static final LocalDate SETTLEMENT_DATE = LocalDate.of(2026, 6, 30);
 
     @Mock
     private FinancialRecordRepository financialRecordRepository;
@@ -455,14 +459,14 @@ class ReportServiceImplTest {
             when(financialRecordRepository.findAll(any(Specification.class)))
                     .thenReturn(List.of(
                             createRecord(1L, FinancialRecordType.INCOME, 900L, offering, LocalDate.of(2026, 2, 1)),
-                            // 집계는 날짜가 아니라 내역이 속한 회계 연도를 기준으로 한다.
-                            createRecord(2L, FinancialRecordType.EXPENSE, 400L, office, LocalDate.of(2027, 1, 3))))
+                            // 결산일 당일의 내역도 집계한다.
+                            createRecord(2L, FinancialRecordType.EXPENSE, 400L, office, FISCAL_YEAR_END)))
                     .thenReturn(List.of(
                             createRecord(3L, FinancialRecordType.INCOME, 80L, offering, LocalDate.of(2025, 2, 1)),
                             createRecord(4L, FinancialRecordType.EXPENSE, 30L, office, LocalDate.of(2025, 3, 1))));
 
             // When
-            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID);
+            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID, FISCAL_YEAR_END);
 
             // Then
             assertThat(result.getCurrentYear()
@@ -488,7 +492,7 @@ class ReportServiceImplTest {
             when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of());
 
             // When
-            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID);
+            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID, FISCAL_YEAR_END);
 
             // Then
             assertThat(result.getPreviousYear()).isNull();
@@ -509,7 +513,7 @@ class ReportServiceImplTest {
             when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of());
 
             // When
-            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID);
+            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID, FISCAL_YEAR_END);
 
             // Then
             assertThat(result.getFiscalYearName()).isEqualTo("2026년");
@@ -533,7 +537,7 @@ class ReportServiceImplTest {
             when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of());
 
             // When
-            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID);
+            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID, FISCAL_YEAR_END);
 
             // Then
             assertThat(result.getPreviousFiscalYearName()).isNull();
@@ -554,7 +558,7 @@ class ReportServiceImplTest {
             when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of());
 
             // When
-            reportService.getAnnualSettlementReport(CURRENT_ID);
+            reportService.getAnnualSettlementReport(CURRENT_ID, FISCAL_YEAR_END);
 
             // Then
             verify(fiscalYearRepository).findFirstByStartDateLessThanOrderByStartDateDesc(LocalDate.of(2026, 1, 1));
@@ -567,15 +571,15 @@ class ReportServiceImplTest {
             when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.empty());
 
             // When & Then
-            assertThatThrownBy(() -> reportService.getAnnualSettlementReport(CURRENT_ID))
+            assertThatThrownBy(() -> reportService.getAnnualSettlementReport(CURRENT_ID, FISCAL_YEAR_END))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("존재하지 않는 회계 연도입니다.");
         }
 
         @Test
-        @DisplayName("월별 수입/지출은 대시보드와 같은 데이터를 담는다")
+        @DisplayName("월별 수입/지출은 대시보드가 결산일까지 집계한 데이터를 담는다")
         @SuppressWarnings("unchecked")
-        void getAnnualSettlementReport_MonthlyTrend_UsesDashboardData() {
+        void getAnnualSettlementReport_MonthlyTrend_UsesDashboardDataUntilSettlementDate() {
             // Given
             List<MonthlyTrendDto> trend = List.of(MonthlyTrendDto.builder()
                     .yearMonth("2026-01")
@@ -587,10 +591,10 @@ class ReportServiceImplTest {
             when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.EXPENSE))
                     .thenReturn(List.of());
             when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of());
-            when(dashboardService.getMonthlyTrend(CURRENT_ID)).thenReturn(trend);
+            when(dashboardService.getMonthlyTrend(CURRENT_ID, SETTLEMENT_DATE)).thenReturn(trend);
 
             // When
-            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID);
+            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID, SETTLEMENT_DATE);
 
             // Then
             assertThat(result.getMonthlyTrend()).isEqualTo(trend);
@@ -613,7 +617,7 @@ class ReportServiceImplTest {
                     createRecord(2L, FinancialRecordType.EXPENSE, 600L, office, LocalDate.of(2026, 3, 1))));
 
             // When
-            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID);
+            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID, FISCAL_YEAR_END);
 
             // Then
             assertThat(result.getIncomeStatus())
@@ -624,6 +628,143 @@ class ReportServiceImplTest {
                     .extracting(BudgetExecutionDto::getName, BudgetExecutionDto::getActualAmount,
                             BudgetExecutionDto::getExecutionRate)
                     .containsExactly(tuple("사무비", 600L, 120.0));
+        }
+
+        @Test
+        @DisplayName("해당 회계 연도의 총액은 결산일 당일까지의 내역만 집계하고 결산일 뒤의 내역은 뺀다")
+        @SuppressWarnings("unchecked")
+        void getAnnualSettlementReport_RecordsAfterSettlementDate_ExcludedFromCurrentYear() {
+            // Given
+            Budget offering = createBudget(1L, "헌금", BudgetType.INCOME, null, 1000L, 0);
+            Budget office = createBudget(2L, "사무비", BudgetType.EXPENSE, null, 500L, 0);
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+            when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.INCOME))
+                    .thenReturn(List.of(offering));
+            when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.EXPENSE))
+                    .thenReturn(List.of(office));
+            when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of(
+                    createRecord(1L, FinancialRecordType.INCOME, 300L, offering, LocalDate.of(2026, 1, 1)),
+                    createRecord(2L, FinancialRecordType.EXPENSE, 100L, office, SETTLEMENT_DATE),
+                    createRecord(3L, FinancialRecordType.INCOME, 700L, offering, SETTLEMENT_DATE.plusDays(1)),
+                    createRecord(4L, FinancialRecordType.EXPENSE, 200L, office, FISCAL_YEAR_END)));
+
+            // When
+            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID, SETTLEMENT_DATE);
+
+            // Then
+            assertThat(result.getCurrentYear()
+                    .getIncome()).isEqualTo(300L);
+            assertThat(result.getCurrentYear()
+                    .getExpense()).isEqualTo(100L);
+        }
+
+        @Test
+        @DisplayName("현황의 집행액은 결산일까지의 내역만 집계하고 예산액은 결산일과 무관하게 그대로 담는다")
+        @SuppressWarnings("unchecked")
+        void getAnnualSettlementReport_SettlementDate_LimitsActualAmountOnlyInStatus() {
+            // Given
+            Budget offering = createBudget(1L, "헌금", BudgetType.INCOME, null, 1000L, 0);
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+            when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.INCOME))
+                    .thenReturn(List.of(offering));
+            when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.EXPENSE))
+                    .thenReturn(List.of());
+            when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of(
+                    createRecord(1L, FinancialRecordType.INCOME, 400L, offering, SETTLEMENT_DATE),
+                    createRecord(2L, FinancialRecordType.INCOME, 500L, offering, SETTLEMENT_DATE.plusDays(1))));
+
+            // When
+            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID, SETTLEMENT_DATE);
+
+            // Then
+            assertThat(result.getIncomeStatus())
+                    .extracting(BudgetExecutionDto::getBudgetedAmount, BudgetExecutionDto::getActualAmount,
+                            BudgetExecutionDto::getExecutionRate)
+                    .containsExactly(tuple(1000L, 400L, 40.0));
+        }
+
+        @Test
+        @DisplayName("직전 회계 연도는 결산일과 무관하게 전체 기간의 내역을 집계한다")
+        @SuppressWarnings("unchecked")
+        void getAnnualSettlementReport_SettlementDate_SummarizesWholePreviousYear() {
+            // Given
+            Budget offering = createBudget(1L, "헌금", BudgetType.INCOME, null, 1000L, 0);
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+            when(fiscalYearRepository.findFirstByStartDateLessThanOrderByStartDateDesc(fiscalYear.getStartDate()))
+                    .thenReturn(Optional.of(previousFiscalYear));
+            when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.INCOME))
+                    .thenReturn(List.of(offering));
+            when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.EXPENSE))
+                    .thenReturn(List.of());
+            when(financialRecordRepository.findAll(any(Specification.class)))
+                    .thenReturn(List.of())
+                    .thenReturn(List.of(
+                            createRecord(1L, FinancialRecordType.INCOME, 80L, offering, LocalDate.of(2025, 7, 1)),
+                            createRecord(2L, FinancialRecordType.INCOME, 20L, offering, LocalDate.of(2025, 12, 31))));
+
+            // When
+            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID, SETTLEMENT_DATE);
+
+            // Then
+            assertThat(result.getPreviousYear()
+                    .getIncome()).isEqualTo(100L);
+        }
+
+        @Test
+        @DisplayName("머리 부분과 총괄 표에 적을 결산일을 담는다")
+        @SuppressWarnings("unchecked")
+        void getAnnualSettlementReport_SettlementDate_ContainsSettlementDate() {
+            // Given
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+            when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.INCOME))
+                    .thenReturn(List.of());
+            when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.EXPENSE))
+                    .thenReturn(List.of());
+            when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of());
+
+            // When
+            AnnualSettlementReportDto result = reportService.getAnnualSettlementReport(CURRENT_ID, SETTLEMENT_DATE);
+
+            // Then
+            assertThat(result.getSettlementDate()).isEqualTo(SETTLEMENT_DATE);
+        }
+
+        @Test
+        @DisplayName("결산일을 지정하지 않으면 예외를 던진다")
+        void getAnnualSettlementReport_NullSettlementDate_ThrowsException() {
+            // Given
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+
+            // When & Then
+            assertThatThrownBy(() -> reportService.getAnnualSettlementReport(CURRENT_ID, null))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("결산일을 지정해주세요.");
+        }
+
+        @Test
+        @DisplayName("결산일이 회계 연도의 시작일보다 앞서면 예외를 던진다")
+        void getAnnualSettlementReport_SettlementDateBeforeStart_ThrowsException() {
+            // Given
+            LocalDate settlementDate = LocalDate.of(2025, 12, 31);
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+
+            // When & Then
+            assertThatThrownBy(() -> reportService.getAnnualSettlementReport(CURRENT_ID, settlementDate))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("결산일은 회계 연도의 기간 안에서 정해주세요.");
+        }
+
+        @Test
+        @DisplayName("결산일이 회계 연도의 종료일보다 늦으면 예외를 던진다")
+        void getAnnualSettlementReport_SettlementDateAfterEnd_ThrowsException() {
+            // Given
+            LocalDate settlementDate = FISCAL_YEAR_END.plusDays(1);
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+
+            // When & Then
+            assertThatThrownBy(() -> reportService.getAnnualSettlementReport(CURRENT_ID, settlementDate))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("결산일은 회계 연도의 기간 안에서 정해주세요.");
         }
     }
 
@@ -650,7 +791,8 @@ class ReportServiceImplTest {
                     createRecord(3L, FinancialRecordType.INCOME, 999L, office, LocalDate.of(2026, 3, 1))));
 
             // When
-            SettlementDetailReportDto result = reportService.getSettlementDetailReport(CURRENT_ID, BudgetType.EXPENSE);
+            SettlementDetailReportDto result = reportService.getSettlementDetailReport(CURRENT_ID, BudgetType.EXPENSE,
+                    FISCAL_YEAR_END);
 
             // Then
             assertThat(result.getRows())
@@ -678,7 +820,8 @@ class ReportServiceImplTest {
                     createRecord(2L, FinancialRecordType.INCOME, 50L, offering, LocalDate.of(2026, 3, 1))));
 
             // When
-            SettlementDetailReportDto result = reportService.getSettlementDetailReport(CURRENT_ID, BudgetType.INCOME);
+            SettlementDetailReportDto result = reportService.getSettlementDetailReport(CURRENT_ID, BudgetType.INCOME,
+                    FISCAL_YEAR_END);
 
             // Then
             assertThat(result.getTotalBudgetedAmount()).isEqualTo(800L);
@@ -696,12 +839,66 @@ class ReportServiceImplTest {
             when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of());
 
             // When
-            SettlementDetailReportDto result = reportService.getSettlementDetailReport(CURRENT_ID, BudgetType.INCOME);
+            SettlementDetailReportDto result = reportService.getSettlementDetailReport(CURRENT_ID, BudgetType.INCOME,
+                    FISCAL_YEAR_END);
 
             // Then
             assertThat(result.getFiscalYearName()).isEqualTo("2026년");
             assertThat(result.getFiscalYearStartDate()).isEqualTo(LocalDate.of(2026, 1, 1));
             assertThat(result.getFiscalYearEndDate()).isEqualTo(LocalDate.of(2026, 12, 31));
+        }
+
+        @Test
+        @DisplayName("결산일 당일까지의 내역만 집행 총액에 넣고 결산일 뒤의 내역은 뺀다")
+        @SuppressWarnings("unchecked")
+        void getSettlementDetailReport_RecordsAfterSettlementDate_ExcludedFromTotals() {
+            // Given
+            Budget offering = createBudget(1L, "헌금", BudgetType.INCOME, null, 800L, 0);
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+            when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.INCOME))
+                    .thenReturn(List.of(offering));
+            when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of(
+                    createRecord(1L, FinancialRecordType.INCOME, 200L, offering, SETTLEMENT_DATE),
+                    createRecord(2L, FinancialRecordType.INCOME, 600L, offering, SETTLEMENT_DATE.plusDays(1))));
+
+            // When
+            SettlementDetailReportDto result = reportService.getSettlementDetailReport(CURRENT_ID, BudgetType.INCOME,
+                    SETTLEMENT_DATE);
+
+            // Then
+            assertThat(result.getTotalBudgetedAmount()).isEqualTo(800L);
+            assertThat(result.getTotalActualAmount()).isEqualTo(200L);
+        }
+
+        @Test
+        @DisplayName("제목 아래에 적을 결산일을 담는다")
+        @SuppressWarnings("unchecked")
+        void getSettlementDetailReport_SettlementDate_ContainsSettlementDate() {
+            // Given
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+            when(budgetRepository.findAllByFiscalYearIdAndType(CURRENT_ID, BudgetType.INCOME)).thenReturn(List.of());
+            when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of());
+
+            // When
+            SettlementDetailReportDto result = reportService.getSettlementDetailReport(CURRENT_ID, BudgetType.INCOME,
+                    SETTLEMENT_DATE);
+
+            // Then
+            assertThat(result.getSettlementDate()).isEqualTo(SETTLEMENT_DATE);
+        }
+
+        @Test
+        @DisplayName("결산일이 회계 연도의 기간 밖이면 예외를 던진다")
+        void getSettlementDetailReport_SettlementDateOutOfFiscalYear_ThrowsException() {
+            // Given
+            LocalDate settlementDate = FISCAL_YEAR_END.plusDays(1);
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+
+            // When & Then
+            assertThatThrownBy(() -> reportService.getSettlementDetailReport(CURRENT_ID, BudgetType.INCOME,
+                    settlementDate))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("결산일은 회계 연도의 기간 안에서 정해주세요.");
         }
     }
 
@@ -710,17 +907,45 @@ class ReportServiceImplTest {
     class LogOutputTest {
 
         @Test
-        @DisplayName("회계 연도 단위 보고서는 회계 연도의 이름을 대상으로, 출력 방식을 구분해 활동 기록에 남긴다")
-        void logOutput_AnnualReport_LogsFiscalYearNameAsTarget() {
+        @DisplayName("결산일이 없는 회계 연도 단위 보고서는 회계 연도의 이름을 대상으로, 출력 방식을 구분해 활동 기록에 남긴다")
+        void logOutput_BudgetPlanReport_LogsFiscalYearNameAsTarget() {
             // Given
-            ReportType reportType = ReportType.ANNUAL_SETTLEMENT;
+            ReportType reportType = ReportType.BUDGET_PLAN;
             when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
 
             // When
             reportService.logOutput(reportType, ReportOutputType.PDF, CURRENT_ID, null, null);
 
             // Then
-            verify(activityLogService).logReportPrint("회계 연도 결산 보고서", "2026년", "PDF 저장");
+            verify(activityLogService).logReportPrint("회계 연도 예산안", "2026년", "PDF 저장");
+        }
+
+        @Test
+        @DisplayName("결산일이 있는 보고서는 회계 연도의 이름과 결산 기간(회계 연도의 시작일부터 결산일까지)을 대상으로 활동 기록에 남긴다")
+        void logOutput_SettlementReport_LogsFiscalYearNameAndSettlementPeriodAsTarget() {
+            // Given
+            ReportType reportType = ReportType.ANNUAL_SETTLEMENT;
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+
+            // When
+            reportService.logOutput(reportType, ReportOutputType.PRINT, CURRENT_ID, null, SETTLEMENT_DATE);
+
+            // Then
+            verify(activityLogService).logReportPrint("회계 연도 결산 보고서", "2026년 (2026-01-01 ~ 2026-06-30)", "인쇄");
+        }
+
+        @Test
+        @DisplayName("결산일이 있는 보고서의 결산일이 회계 연도의 기간 밖이면 예외를 던진다")
+        void logOutput_SettlementDateOutOfFiscalYear_ThrowsException() {
+            // Given
+            LocalDate settlementDate = FISCAL_YEAR_END.plusDays(1);
+            when(fiscalYearRepository.findById(CURRENT_ID)).thenReturn(Optional.of(fiscalYear));
+
+            // When & Then
+            assertThatThrownBy(() -> reportService.logOutput(ReportType.SETTLEMENT_DETAIL, ReportOutputType.PRINT,
+                    CURRENT_ID, null, settlementDate))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("결산일은 회계 연도의 기간 안에서 정해주세요.");
         }
 
         @Test

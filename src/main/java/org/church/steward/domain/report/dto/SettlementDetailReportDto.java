@@ -22,6 +22,8 @@ public class SettlementDetailReportDto {
     /** 회계 연도의 기간. 제목 아래에 적는다. */
     private LocalDate fiscalYearStartDate;
     private LocalDate fiscalYearEndDate;
+    /** 결산일. 회계 연도의 시작일부터 이 날까지(결산 기간)의 내역을 집계한다. */
+    private LocalDate settlementDate;
     private BudgetType type;
 
     /** 예산 관리 화면의 트리와 같은 순서로 나열한 예산 */

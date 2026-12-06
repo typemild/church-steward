@@ -19,9 +19,9 @@ import org.church.steward.ui.view.report.layout.ReportTable.RowStyle;
 
 /**
  * 회계 연도 예산안을 배치한다. 수입 예산안과 지출 예산안을 차례로 묶은 보고서이며, 지출 예산안은 새 페이지에서 시작한다. 두 예산안은
- * 구분만 다르고 구성이 같다. 제목은 "회계 연도 예산안 (수입)"처럼 구분을 붙이고 그 아래에 회계 연도의 이름과 기간을 적으며, 예산
- * 표({@link BudgetListTable})의 칸 순서는 보고서 양식({@link ReportTemplateDto})이 구분마다
- * 정한다.
+ * 구분만 다르고 구성이 같다. 제목은 "회계 연도 예산안 (수입)"처럼 구분을 붙여 가운데에 적고, 그 아래 가운데에 회계 연도의 이름과
+ * 기간을 한 줄로 적으며(결산 세부 내역서와 같은 형식), 예산 표({@link BudgetListTable})의 칸 순서는 보고서
+ * 양식({@link ReportTemplateDto})이 구분마다 정한다.
  */
 public final class BudgetPlanReportComposer {
 
@@ -48,8 +48,8 @@ public final class BudgetPlanReportComposer {
         String title = String.format("%s (%s)", TITLE, report.getType()
                 .getLabel());
 
-        ReportStyles.drawAnnualTitle(canvas, title, report.getFiscalYearName(), report.getFiscalYearStartDate(),
-                report.getFiscalYearEndDate());
+        ReportStyles.drawAnnualTitle(canvas, title, report.getFiscalYearName(), "기간",
+                report.getFiscalYearStartDate(), report.getFiscalYearEndDate());
         ReportStyles.drawUnit(canvas, ReportStyles.BUDGET_TABLE_UNIT_SIZE);
 
         List<BudgetListTable.Row> rows = new ArrayList<>();

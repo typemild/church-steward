@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.within;
 import java.awt.Font;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -61,15 +62,26 @@ class AnnualSettlementReportComposerTest {
     }
 
     /**
-     * 회계 연도 "2026년"의 보고서 데이터를 만든다.
+     * 회계 연도 "2026년"(2026-01-01 ~ 2026-12-31)을 종료일에 결산한 보고서 데이터를 만든다.
      *
      * @param previousYear 직전 회계 연도 "2025년"의 총액. null이면 직전 회계 연도가 없는 것으로 한다.
      */
     private AnnualSettlementReportDto report(ReportSummaryDto previousYear, List<MonthlyTrendDto> trend) {
+        return report(previousYear, trend, LocalDate.of(2026, 12, 31));
+    }
+
+    /**
+     * 회계 연도 "2026년"(2026-01-01 ~ 2026-12-31)을 결산일에 결산한 보고서 데이터를 만든다.
+     *
+     * @param previousYear 직전 회계 연도 "2025년"의 총액. null이면 직전 회계 연도가 없는 것으로 한다.
+     */
+    private AnnualSettlementReportDto report(ReportSummaryDto previousYear, List<MonthlyTrendDto> trend,
+            LocalDate settlementDate) {
         return AnnualSettlementReportDto.builder()
                 .fiscalYearName("2026년")
                 .fiscalYearStartDate(LocalDate.of(2026, 1, 1))
                 .fiscalYearEndDate(LocalDate.of(2026, 12, 31))
+                .settlementDate(settlementDate)
                 .previousFiscalYearName(previousYear == null ? null : "2025년")
                 .previousFiscalYearStartDate(previousYear == null ? null : LocalDate.of(2025, 1, 1))
                 .previousFiscalYearEndDate(previousYear == null ? null : LocalDate.of(2025, 12, 31))
@@ -113,6 +125,18 @@ class AnnualSettlementReportComposerTest {
                 .orElseThrow();
     }
 
+    /**
+     * 정한 글자와 같은 기준선(같은 행)에 놓인 글자들을 왼쪽부터 놓인 순서대로 돌려준다.
+     */
+    private List<String> textsInRowOf(ReportDocument document, String text) {
+        double baseline = findText(document, text).baseline();
+        return textElementsOf(document).stream()
+                .filter(candidate -> Math.abs(candidate.baseline() - baseline) < 0.01)
+                .sorted(Comparator.comparingDouble(ReportElement.Text::x))
+                .map(ReportElement.Text::text)
+                .toList();
+    }
+
     private double centerOf(ReportDocument document, String text) {
         ReportElement.Text element = textElementsOf(document).stream()
                 .filter(candidate -> candidate.text()
@@ -127,8 +151,8 @@ class AnnualSettlementReportComposerTest {
     class ComposeTest {
 
         @Test
-        @DisplayName("문서 제목에는 회계 연도의 이름을 넣는다")
-        void compose_Title_ContainsFiscalYearName() {
+        @DisplayName("결산일이 회계 연도의 종료일이면 문서 제목에는 회계 연도의 이름만 넣는다")
+        void compose_SettledOnFiscalYearEnd_TitleContainsFiscalYearNameOnly() {
             // Given
             AnnualSettlementReportDto report = report(null, monthlyTrend(10_000_000L, 8_000_000L));
 
@@ -138,6 +162,21 @@ class AnnualSettlementReportComposerTest {
 
             // Then
             assertThat(document.getTitle()).isEqualTo("2026년 회계 연도 결산 보고서");
+        }
+
+        @Test
+        @DisplayName("결산일이 회계 연도의 종료일보다 앞서면 문서 제목에 결산 기간을 붙인다")
+        void compose_SettledBeforeFiscalYearEnd_TitleContainsSettlementPeriod() {
+            // Given
+            AnnualSettlementReportDto report = report(null, monthlyTrend(10_000_000L, 8_000_000L),
+                    LocalDate.of(2026, 6, 30));
+
+            // When
+            ReportDocument document = AnnualSettlementReportComposer.compose(report, DEFAULT_TEMPLATE,
+                    ReportStyle.DEFAULT);
+
+            // Then
+            assertThat(document.getTitle()).isEqualTo("2026년 회계 연도 결산 보고서 (2026-01-01 ~ 2026-06-30)");
         }
 
         @Test
@@ -158,23 +197,53 @@ class AnnualSettlementReportComposerTest {
         }
 
         @Test
-        @DisplayName("총괄에 직전 회계 연도와 해당 회계 연도를 이름, 기간과 함께 한 줄에 적는다")
-        void compose_PreviousYearExists_WritesBothFiscalYearNamesAndPeriods() {
+        @DisplayName("총괄의 앞 두 칸은 회계 연도와 결산 기간이고, 회계 연도 칸에는 직전/당해와 이름을 적는다")
+        void compose_Summary_WritesFiscalYearAndSettlementPeriodHeaders() {
             // Given
-            AnnualSettlementReportDto report = report(previousSummary(), monthlyTrend(10_000_000L, 8_000_000L));
+            AnnualSettlementReportDto report = report(previousSummary(), monthlyTrend(10_000_000L, 8_000_000L),
+                    LocalDate.of(2026, 6, 30));
 
             // When
             ReportDocument document = AnnualSettlementReportComposer.compose(report, DEFAULT_TEMPLATE,
                     ReportStyle.DEFAULT);
 
             // Then
-            assertThat(textsOf(document)).contains("회계 연도", "직전 (2025년, 2025-01-01 ~ 2025-12-31)",
-                    "당해 (2026년, 2026-01-01 ~ 2026-12-31)");
+            assertThat(textsOf(document)).contains("회계 연도", "결산 기간", "직전 (2025년)", "당해 (2026년)");
         }
 
         @Test
-        @DisplayName("직전 회계 연도가 없으면 이름과 기간 대신 없음으로 적는다")
-        void compose_NoPreviousYear_WritesNoneAsPreviousFiscalYearName() {
+        @DisplayName("직전 회계 연도는 결산 기간 칸에 전체 기간을 같은 행에 적는다")
+        void compose_PreviousYearExists_WritesWholePreviousPeriodInSameRow() {
+            // Given
+            AnnualSettlementReportDto report = report(previousSummary(), monthlyTrend(10_000_000L, 8_000_000L),
+                    LocalDate.of(2026, 6, 30));
+
+            // When
+            ReportDocument document = AnnualSettlementReportComposer.compose(report, DEFAULT_TEMPLATE,
+                    ReportStyle.DEFAULT);
+
+            // Then
+            assertThat(textsInRowOf(document, "직전 (2025년)")).startsWith("직전 (2025년)", "2025-01-01 ~ 2025-12-31");
+        }
+
+        @Test
+        @DisplayName("해당 회계 연도는 결산 기간 칸에 시작일부터 결산일까지를 같은 행에 적는다")
+        void compose_SettledBeforeFiscalYearEnd_WritesSettlementPeriodInCurrentRow() {
+            // Given
+            AnnualSettlementReportDto report = report(previousSummary(), monthlyTrend(10_000_000L, 8_000_000L),
+                    LocalDate.of(2026, 6, 30));
+
+            // When
+            ReportDocument document = AnnualSettlementReportComposer.compose(report, DEFAULT_TEMPLATE,
+                    ReportStyle.DEFAULT);
+
+            // Then
+            assertThat(textsInRowOf(document, "당해 (2026년)")).startsWith("당해 (2026년)", "2026-01-01 ~ 2026-06-30");
+        }
+
+        @Test
+        @DisplayName("직전 회계 연도가 없으면 회계 연도 칸에 없음으로 적고 결산 기간은 비워 둔다")
+        void compose_NoPreviousYear_WritesNoneAndEmptyPeriod() {
             // Given
             AnnualSettlementReportDto report = report(null, monthlyTrend(10_000_000L, 8_000_000L));
 
@@ -183,11 +252,11 @@ class AnnualSettlementReportComposerTest {
                     ReportStyle.DEFAULT);
 
             // Then
-            assertThat(textsOf(document)).contains("직전 (없음)");
+            assertThat(textsInRowOf(document, "직전 (없음)")).containsExactly("직전 (없음)", "-", "-", "-", "-");
         }
 
         @Test
-        @DisplayName("총괄 표는 내용에 맞춘 폭(금액 칸은 가장 큰 금액에 맞춘 같은 폭)에서 남는 폭을 네 칸이 똑같이 나눠 갖는다")
+        @DisplayName("총괄 표는 내용에 맞춘 폭(금액 칸은 가장 큰 금액에 맞춘 같은 폭)에서 남는 폭을 다섯 칸이 똑같이 나눠 갖는다")
         void compose_Summary_SplitsRemainingWidthEvenly() {
             // Given
             AnnualSettlementReportDto report = report(previousSummary(), monthlyTrend(10_000_000L, 8_000_000L));
@@ -199,13 +268,14 @@ class AnnualSettlementReportComposerTest {
             // Then
             // 표의 글자는 9pt이고 칸의 좌우 여백은 3pt다. 가장 넓은 내용은 굵게 적는 당해 행과 머리글이다.
             Font bold = ReportStyle.DEFAULT.bold(9f);
-            double name = Math.max(ReportText.width("회계 연도", bold), ReportText.width(
-                    "당해 (2026년, 2026-01-01 ~ 2026-12-31)", bold)) + 6;
+            double name = Math.max(ReportText.width("회계 연도", bold), ReportText.width("당해 (2026년)", bold)) + 6;
+            double period = Math.max(ReportText.width("결산 기간", bold), ReportText.width("2026-01-01 ~ 2026-12-31",
+                    bold)) + 6;
             double amount = Math.max(ReportText.width("수입 총액", bold), ReportText.width("120,000,000", bold)) + 6;
             double contentWidth = ReportPaper.WIDTH - ReportPaper.MARGIN * 2;
-            double extra = (contentWidth - name - amount * 3) / 4;
-            assertThat(centerOf(document, "수입 총액")).isCloseTo(ReportPaper.MARGIN + name + extra + (amount + extra)
-                    / 2, within(0.01));
+            double extra = (contentWidth - name - period - amount * 3) / 5;
+            assertThat(centerOf(document, "수입 총액")).isCloseTo(ReportPaper.MARGIN + name + period + extra * 2
+                    + (amount + extra) / 2, within(0.01));
         }
 
         @Test
@@ -220,6 +290,38 @@ class AnnualSettlementReportComposerTest {
 
             // Then
             assertThat(centerOf(document, "120,000,000")).isCloseTo(centerOf(document, "수입 총액"), within(0.01));
+        }
+
+        @Test
+        @DisplayName("총괄의 회계 연도는 왼쪽 정렬한 덩어리로 칸 가운데에 놓아, 가장 넓은 이름이 머리글과 같은 가운데에 오고 행마다 시작 위치가 같다")
+        void compose_Summary_CentersFiscalYearBlockUnderHeader() {
+            // Given
+            AnnualSettlementReportDto report = report(previousSummary(), monthlyTrend(10_000_000L, 8_000_000L));
+
+            // When
+            ReportDocument document = AnnualSettlementReportComposer.compose(report, DEFAULT_TEMPLATE,
+                    ReportStyle.DEFAULT);
+
+            // Then
+            // 굵게 적는 당해 행이 가장 넓다.
+            assertThat(centerOf(document, "당해 (2026년)")).isCloseTo(centerOf(document, "회계 연도"), within(0.01));
+            assertThat(findText(document, "직전 (2025년)").x()).isCloseTo(findText(document, "당해 (2026년)").x(),
+                    within(0.01));
+        }
+
+        @Test
+        @DisplayName("총괄의 결산 기간은 칸 가운데에 적는다")
+        void compose_Summary_CentersSettlementPeriod() {
+            // Given
+            AnnualSettlementReportDto report = report(previousSummary(), monthlyTrend(10_000_000L, 8_000_000L));
+
+            // When
+            ReportDocument document = AnnualSettlementReportComposer.compose(report, DEFAULT_TEMPLATE,
+                    ReportStyle.DEFAULT);
+
+            // Then
+            assertThat(centerOf(document, "2025-01-01 ~ 2025-12-31")).isCloseTo(centerOf(document, "결산 기간"),
+                    within(0.01));
         }
 
         @Test
@@ -358,8 +460,28 @@ class AnnualSettlementReportComposerTest {
         }
 
         @Test
-        @DisplayName("제목 아래에 회계 연도의 이름과 기간을 한 줄씩 적는다")
-        void compose_Header_WritesFiscalYearNameAndPeriodOnSeparateLines() {
+        @DisplayName("제목 아래에 회계 연도의 이름과 기간을 한 줄에, 그 아래에 결산 기간을 한 줄에 적는다")
+        void compose_Header_WritesFiscalYearAndSettlementPeriodOnSeparateLines() {
+            // Given
+            AnnualSettlementReportDto report = report(previousSummary(), monthlyTrend(10_000_000L, 8_000_000L),
+                    LocalDate.of(2026, 6, 30));
+
+            // When
+            ReportDocument document = AnnualSettlementReportComposer.compose(report, DEFAULT_TEMPLATE,
+                    ReportStyle.DEFAULT);
+
+            // Then
+            ReportElement.Text title = findText(document, "회계 연도 결산 보고서");
+            ReportElement.Text fiscalYear = findText(document, "2026년 (2026-01-01 ~ 2026-12-31)");
+            ReportElement.Text settlementPeriod = findText(document, "2026-01-01 ~ 2026-06-30");
+            assertThat(textsOf(document)).contains("회계 연도 : ", "결산 기간 : ");
+            assertThat(fiscalYear.baseline()).isGreaterThan(title.baseline());
+            assertThat(settlementPeriod.baseline()).isGreaterThan(fiscalYear.baseline());
+        }
+
+        @Test
+        @DisplayName("결산일이 회계 연도의 종료일이어도 결산 기간을 적는다")
+        void compose_SettledOnFiscalYearEnd_WritesSettlementPeriod() {
             // Given
             AnnualSettlementReportDto report = report(previousSummary(), monthlyTrend(10_000_000L, 8_000_000L));
 
@@ -368,12 +490,7 @@ class AnnualSettlementReportComposerTest {
                     ReportStyle.DEFAULT);
 
             // Then
-            ReportElement.Text title = findText(document, "회계 연도 결산 보고서");
-            ReportElement.Text name = findText(document, "2026년");
-            ReportElement.Text period = findText(document, "2026-01-01 ~ 2026-12-31");
-            assertThat(textsOf(document)).contains("회계 연도 : ", "회계 기간 : ");
-            assertThat(name.baseline()).isGreaterThan(title.baseline());
-            assertThat(period.baseline()).isGreaterThan(name.baseline());
+            assertThat(textsOf(document)).contains("결산 기간 : ", "2026-01-01 ~ 2026-12-31");
         }
     }
 

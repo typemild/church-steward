@@ -37,12 +37,13 @@ public class ReportController {
         return reportService.getBudgetPlanReport(fiscalYearId, type);
     }
 
-    public AnnualSettlementReportDto getAnnualSettlementReport(Long fiscalYearId) {
-        return reportService.getAnnualSettlementReport(fiscalYearId);
+    public AnnualSettlementReportDto getAnnualSettlementReport(Long fiscalYearId, LocalDate settlementDate) {
+        return reportService.getAnnualSettlementReport(fiscalYearId, settlementDate);
     }
 
-    public SettlementDetailReportDto getSettlementDetailReport(Long fiscalYearId, BudgetType type) {
-        return reportService.getSettlementDetailReport(fiscalYearId, type);
+    public SettlementDetailReportDto getSettlementDetailReport(Long fiscalYearId, BudgetType type,
+            LocalDate settlementDate) {
+        return reportService.getSettlementDetailReport(fiscalYearId, type, settlementDate);
     }
 
     public void logOutput(ReportType reportType, ReportOutputType outputType, Long fiscalYearId, LocalDate startDate,

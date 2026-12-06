@@ -239,8 +239,8 @@ class BudgetPlanReportComposerTest {
         }
 
         @Test
-        @DisplayName("제목 아래에 회계 연도의 이름과 기간을 적는다")
-        void draw_Subtitle_WritesFiscalYearNameAndPeriod() {
+        @DisplayName("제목 아래 가운데에 회계 연도의 이름과 기간을 한 줄로 적는다")
+        void draw_Subtitle_WritesFiscalYearNameAndPeriodCentered() {
             // Given
             BudgetPlanReportDto report = report(3);
 
@@ -249,8 +249,26 @@ class BudgetPlanReportComposerTest {
 
             // Then
             ReportElement.Text title = find(document, "회계 연도 예산안 (수입)");
-            ReportElement.Text subtitle = find(document, "회계 연도 : 2026년 (2026-01-01 ~ 2026-12-31)");
+            ReportElement.Text subtitle = find(document, "회계 연도 : 2026년 / 기간 : 2026-01-01 ~ 2026-12-31");
+            assertThat(centerOf(subtitle)).isCloseTo(ReportPaper.WIDTH / 2, within(0.01));
             assertThat(subtitle.baseline()).isGreaterThan(title.baseline());
+        }
+
+        @Test
+        @DisplayName("금액의 단위는 회계 연도와 기간 줄 아래의 오른쪽 끝에 적는다")
+        void draw_Unit_WritesBelowSubtitleOnRight() {
+            // Given
+            BudgetPlanReportDto report = report(3);
+
+            // When
+            ReportDocument document = drawAlone(report, DEFAULT_TEMPLATE, ReportStyle.DEFAULT);
+
+            // Then
+            ReportElement.Text unit = find(document, "(단위: 원)");
+            assertThat(unit.baseline()).isGreaterThan(find(document,
+                    "회계 연도 : 2026년 / 기간 : 2026-01-01 ~ 2026-12-31").baseline());
+            assertThat(unit.x() + ReportText.width(unit.text(), unit.font())).isCloseTo(ReportPaper.WIDTH
+                    - ReportPaper.MARGIN, within(0.01));
         }
 
         @Test
