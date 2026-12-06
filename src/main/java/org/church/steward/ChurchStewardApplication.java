@@ -35,7 +35,6 @@ import org.springframework.context.annotation.Bean;
 
 import com.formdev.flatlaf.FlatLaf;
 import com.formdev.flatlaf.FlatLightLaf;
-import com.formdev.flatlaf.util.SystemInfo;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -68,25 +67,6 @@ public class ChurchStewardApplication {
                 AppHome.dir(), Path.of("").toAbsolutePath());
 
         // 1. 테마 설정
-        if (SystemInfo.isMacOS) {
-            // [macOS 툴팁 깜빡임 우회] 2026-10-13
-            //
-            // 1. 증상: 최신 macOS에서 버튼 툴팁이 처음 표시될 때 깜빡이며 바로 닫히고,
-            // 마우스를 다시 올려야만 정상 표시됨. (Windows에서는 재현 안 됨)
-            //
-            // 2. 원인: FlatLaf의 macOS 네이티브 라운드 팝업 테두리 적용 과정과 최신 macOS 간의 충돌로 추정.
-            // 이 속성을 false로 하면 증상 사라짐.
-            //
-            // 3. 본 우회 조치에 의한 영향: macOS에서 툴팁, 메뉴, 콤보박스 팝업이 사각 테두리로 표시됨.
-            // (그림자는 macOS가 계속 그려줌)
-            //
-            // 4. 주의: 반드시 FlatLaf.setup() 이전에 설정해야 함.
-            //
-            // 5. TODO: FlatLaf 업데이트 후 이 설정 없이도 증상이 없으면 삭제.
-            //
-            // 6. 확인 환경: macOS 27, FlatLaf 3.7.2, JDK 25
-            System.setProperty("flatlaf.useRoundedPopupBorder", "false");
-        }
         // 포커스 색을 프로그램의 Primary 색으로 맞춘다. setup() 전에 지정해야 이 값을 참조하는 다른 색에도 반영된다.
         // 텍스트 입력란은 FlatLaf 기본값(TextComponent.arc = 0)이 네모난 모서리라, 콤보박스와 같은 둥글기로 맞춘다.
         // 메시지 창의 버튼은 FlatLaf 기본값(오른쪽)이 아니라 프로그램의 다이얼로그처럼 가운데에 둔다. 값은 문자열로 넘겨야 한다.
