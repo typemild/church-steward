@@ -2,10 +2,10 @@ import com.github.jk1.license.render.JsonReportRenderer
 
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '4.1.2'
+	id 'org.springframework.boot' version '4.2.0'
 	id 'io.spring.dependency-management' version '1.1.7'
-	id 'com.diffplug.spotless' version '8.8.0'
-	id 'com.github.jk1.dependency-license-report' version '3.1.4'
+	id 'com.diffplug.spotless' version '8.12.0'
+	id 'com.github.jk1.dependency-license-report' version '3.1.6'
 }
 
 group = 'org.church.steward'
@@ -40,14 +40,14 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
 	implementation 'org.springframework.boot:spring-boot-starter-json'
 	implementation 'org.springframework.security:spring-security-crypto'
-	implementation 'org.bouncycastle:bcprov-jdk18on:1.85.2'
-	implementation 'com.formdev:flatlaf:3.7.2'
+	implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+	implementation 'com.formdev:flatlaf:3.8'
 	implementation 'org.kordamp.ikonli:ikonli-core:12.4.0'
 	implementation 'org.kordamp.ikonli:ikonli-fontawesome5-pack:12.4.0'
 	implementation 'org.kordamp.ikonli:ikonli-swing:12.4.0'
 	implementation 'com.github.lgooddatepicker:LGoodDatePicker:11.2.1'
 	implementation 'org.apache.pdfbox:pdfbox:3.0.8'
-	implementation 'org.apache.poi:poi-ooxml:5.5.1'
+	implementation 'org.apache.poi:poi-ooxml:6.0.0'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'com.h2database:h2'
 	annotationProcessor 'org.projectlombok:lombok'
