@@ -32,20 +32,28 @@ public interface ReportService {
     BudgetPlanReportDto getBudgetPlanReport(Long fiscalYearId, BudgetType type);
 
     /**
-     * 회계 연도 결산 보고서의 데이터를 집계한다.
+     * 회계 연도 결산 보고서의 데이터를 집계한다. 해당 회계 연도는 시작일부터 결산일까지(결산 기간)의 내역을, 직전 회계 연도는 전체 내역을
+     * 집계한다.
+     *
+     * @param settlementDate 결산일. 회계 연도의 기간 안이어야 한다.
      */
-    AnnualSettlementReportDto getAnnualSettlementReport(Long fiscalYearId);
+    AnnualSettlementReportDto getAnnualSettlementReport(Long fiscalYearId, LocalDate settlementDate);
 
     /**
-     * 회계 연도 수입 결산 세부 내역서 또는 회계 연도 지출 결산 세부 내역서의 데이터를 집계한다.
+     * 회계 연도 수입 결산 세부 내역서 또는 회계 연도 지출 결산 세부 내역서의 데이터를 집계한다. 회계 연도의 시작일부터 결산일까지(결산
+     * 기간)의 내역을 집계한다.
+     *
+     * @param settlementDate 결산일. 회계 연도의 기간 안이어야 한다.
      */
-    SettlementDetailReportDto getSettlementDetailReport(Long fiscalYearId, BudgetType type);
+    SettlementDetailReportDto getSettlementDetailReport(Long fiscalYearId, BudgetType type, LocalDate settlementDate);
 
     /**
      * 보고서를 인쇄하거나 PDF로 저장한 사실을 활동 기록에 남긴다.
      *
      * @param startDate 주간 보고서의 시작일. 그 밖의 보고서에서는 쓰지 않는다.
-     * @param endDate   주간 보고서의 종료일. 그 밖의 보고서에서는 쓰지 않는다.
+     * @param endDate   주간 보고서의 종료일, 또는 결산일이 있는
+     *                  보고서({@link ReportType#hasSettlementDate()})의 결산일. 그 밖의
+     *                  보고서에서는 쓰지 않는다.
      */
     void logOutput(ReportType reportType, ReportOutputType outputType, Long fiscalYearId, LocalDate startDate,
             LocalDate endDate);

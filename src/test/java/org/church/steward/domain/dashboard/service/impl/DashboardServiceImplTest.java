@@ -2,6 +2,7 @@ package org.church.steward.domain.dashboard.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -233,6 +234,49 @@ class DashboardServiceImplTest {
             assertThatThrownBy(() -> dashboardService.getMonthlyTrend(FISCAL_YEAR_ID))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("존재하지 않는 회계 연도입니다.");
+        }
+
+        @Test
+        @DisplayName("종료일을 지정하면 회계 연도의 시작월부터 종료일이 속한 달까지만 반환한다")
+        @SuppressWarnings("unchecked")
+        void getMonthlyTrend_WithEndDate_ReturnsMonthsUntilEndDate() {
+            // Given
+            when(fiscalYearRepository.findById(FISCAL_YEAR_ID)).thenReturn(Optional.of(
+                    createFiscalYear(LocalDate.of(CURRENT_YEAR, 1, 1), LocalDate.of(CURRENT_YEAR, 12, 31))));
+            when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of());
+
+            // When
+            List<MonthlyTrendDto> result = dashboardService.getMonthlyTrend(FISCAL_YEAR_ID,
+                    LocalDate.of(CURRENT_YEAR, 3, 15));
+
+            // Then
+            assertThat(result).extracting(MonthlyTrendDto::getYearMonth)
+                    .containsExactly("2023-01", "2023-02", "2023-03");
+        }
+
+        @Test
+        @DisplayName("종료일을 지정하면 종료일 당일까지의 내역만 합산하고 같은 달이라도 종료일 뒤의 내역은 넣지 않는다")
+        @SuppressWarnings("unchecked")
+        void getMonthlyTrend_WithEndDate_ExcludesRecordsAfterEndDate() {
+            // Given
+            LocalDate endDate = LocalDate.of(CURRENT_YEAR, 3, 15);
+            when(fiscalYearRepository.findById(FISCAL_YEAR_ID)).thenReturn(Optional.of(
+                    createFiscalYear(LocalDate.of(CURRENT_YEAR, 1, 1), LocalDate.of(CURRENT_YEAR, 12, 31))));
+            when(financialRecordRepository.findAll(any(Specification.class))).thenReturn(List.of(
+                    createRecord(FinancialRecordType.INCOME, 100L, null, endDate),
+                    createRecord(FinancialRecordType.INCOME, 200L, null, endDate.plusDays(1)),
+                    createRecord(FinancialRecordType.EXPENSE, 50L, null, LocalDate.of(CURRENT_YEAR, 5, 1))));
+
+            // When
+            List<MonthlyTrendDto> result = dashboardService.getMonthlyTrend(FISCAL_YEAR_ID, endDate);
+
+            // Then
+            assertThat(result).extracting(MonthlyTrendDto::getYearMonth, MonthlyTrendDto::getIncome,
+                    MonthlyTrendDto::getExpense)
+                    .containsExactly(
+                            tuple("2023-01", 0L, 0L),
+                            tuple("2023-02", 0L, 0L),
+                            tuple("2023-03", 100L, 0L));
         }
     }
 

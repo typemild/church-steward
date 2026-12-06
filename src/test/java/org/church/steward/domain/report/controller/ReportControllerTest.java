@@ -35,6 +35,7 @@ class ReportControllerTest {
     private static final Long FISCAL_YEAR_ID = 7L;
     private static final LocalDate WEEK_START = LocalDate.of(2026, 10, 4);
     private static final LocalDate WEEK_END = LocalDate.of(2026, 10, 10);
+    private static final LocalDate SETTLEMENT_DATE = LocalDate.of(2026, 6, 30);
 
     @Mock
     private ReportService reportService;
@@ -99,15 +100,16 @@ class ReportControllerTest {
     class GetAnnualSettlementReportTest {
 
         @Test
-        @DisplayName("회계 연도로 서비스가 집계한 회계 연도 결산 보고서 데이터를 그대로 반환한다")
-        void getAnnualSettlementReport_ValidYear_ReturnsServiceResult() {
+        @DisplayName("회계 연도와 결산일로 서비스가 집계한 회계 연도 결산 보고서 데이터를 그대로 반환한다")
+        void getAnnualSettlementReport_ValidParameters_ReturnsServiceResult() {
             // Given
             AnnualSettlementReportDto expected = AnnualSettlementReportDto.builder()
                     .build();
-            when(reportService.getAnnualSettlementReport(FISCAL_YEAR_ID)).thenReturn(expected);
+            when(reportService.getAnnualSettlementReport(FISCAL_YEAR_ID, SETTLEMENT_DATE)).thenReturn(expected);
 
             // When
-            AnnualSettlementReportDto actual = reportController.getAnnualSettlementReport(FISCAL_YEAR_ID);
+            AnnualSettlementReportDto actual = reportController.getAnnualSettlementReport(FISCAL_YEAR_ID,
+                    SETTLEMENT_DATE);
 
             // Then
             assertThat(actual).isSameAs(expected);
@@ -119,16 +121,17 @@ class ReportControllerTest {
     class GetSettlementDetailReportTest {
 
         @Test
-        @DisplayName("회계 연도와 구분으로 서비스가 집계한 결산 세부 내역서 데이터를 그대로 반환한다")
+        @DisplayName("회계 연도와 구분, 결산일로 서비스가 집계한 결산 세부 내역서 데이터를 그대로 반환한다")
         void getSettlementDetailReport_ValidParameters_ReturnsServiceResult() {
             // Given
             SettlementDetailReportDto expected = SettlementDetailReportDto.builder()
                     .build();
-            when(reportService.getSettlementDetailReport(FISCAL_YEAR_ID, BudgetType.EXPENSE)).thenReturn(expected);
+            when(reportService.getSettlementDetailReport(FISCAL_YEAR_ID, BudgetType.EXPENSE, SETTLEMENT_DATE))
+                    .thenReturn(expected);
 
             // When
             SettlementDetailReportDto actual = reportController.getSettlementDetailReport(FISCAL_YEAR_ID,
-                    BudgetType.EXPENSE);
+                    BudgetType.EXPENSE, SETTLEMENT_DATE);
 
             // Then
             assertThat(actual).isSameAs(expected);

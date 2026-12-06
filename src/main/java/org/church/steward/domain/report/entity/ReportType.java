@@ -28,6 +28,13 @@ public enum ReportType {
     }
 
     /**
+     * 회계 연도 외에 결산일을 함께 지정해야 하는 보고서인지 여부. 회계 연도의 시작일부터 결산일까지를 집계한다.
+     */
+    public boolean hasSettlementDate() {
+        return this == ANNUAL_SETTLEMENT || this == SETTLEMENT_DETAIL;
+    }
+
+    /**
      * 보고서 양식에 결재란이 있는지 여부. 결재란은 보고서마다 따로 저장한다.
      */
     public boolean hasApproval() {

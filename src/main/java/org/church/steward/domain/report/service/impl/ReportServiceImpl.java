@@ -160,12 +160,14 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     @Transactional(readOnly = true)
-    public AnnualSettlementReportDto getAnnualSettlementReport(Long fiscalYearId) {
+    public AnnualSettlementReportDto getAnnualSettlementReport(Long fiscalYearId, LocalDate settlementDate) {
         FiscalYear fiscalYear = findFiscalYear(fiscalYearId);
-        List<FinancialRecord> records = findRecords(fiscalYearId, null);
+        validateSettlementDate(fiscalYear, settlementDate);
+        List<FinancialRecord> records = findRecordsUntil(fiscalYearId, settlementDate);
         BudgetTree incomeTree = loadTree(fiscalYearId, BudgetType.INCOME);
         BudgetTree expenseTree = loadTree(fiscalYearId, BudgetType.EXPENSE);
 
+        // 직전 회계 연도는 결산일과 무관하게 전체 기간을 집계한다.
         Optional<FiscalYear> previousFiscalYear = findPreviousFiscalYear(fiscalYear);
         ReportSummaryDto previousSummary = previousFiscalYear
                 .map(previous -> summarize(findRecords(previous.getId(), null)))
@@ -175,6 +177,7 @@ public class ReportServiceImpl implements ReportService {
                 .fiscalYearName(fiscalYear.getName())
                 .fiscalYearStartDate(fiscalYear.getStartDate())
                 .fiscalYearEndDate(fiscalYear.getEndDate())
+                .settlementDate(settlementDate)
                 .previousFiscalYearName(previousFiscalYear.map(FiscalYear::getName)
                         .orElse(null))
                 .previousFiscalYearStartDate(previousFiscalYear.map(FiscalYear::getStartDate)
@@ -183,7 +186,7 @@ public class ReportServiceImpl implements ReportService {
                         .orElse(null))
                 .previousYear(previousSummary)
                 .currentYear(summarize(records))
-                .monthlyTrend(dashboardService.getMonthlyTrend(fiscalYearId))
+                .monthlyTrend(dashboardService.getMonthlyTrend(fiscalYearId, settlementDate))
                 .incomeStatus(toExecutionRows(incomeTree, incomeTree.getRoots(), records, FinancialRecordType.INCOME))
                 .expenseStatus(
                         toExecutionRows(expenseTree, expenseTree.getRoots(), records, FinancialRecordType.EXPENSE))
@@ -192,10 +195,12 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     @Transactional(readOnly = true)
-    public SettlementDetailReportDto getSettlementDetailReport(Long fiscalYearId, BudgetType type) {
+    public SettlementDetailReportDto getSettlementDetailReport(Long fiscalYearId, BudgetType type,
+            LocalDate settlementDate) {
         FiscalYear fiscalYear = findFiscalYear(fiscalYearId);
+        validateSettlementDate(fiscalYear, settlementDate);
         FinancialRecordType recordType = toRecordType(type);
-        List<FinancialRecord> records = findRecords(fiscalYearId, null);
+        List<FinancialRecord> records = findRecordsUntil(fiscalYearId, settlementDate);
         BudgetTree tree = loadTree(fiscalYearId, type);
 
         long totalBudgetedAmount = tree.getTotalBudgetedAmount();
@@ -205,6 +210,7 @@ public class ReportServiceImpl implements ReportService {
                 .fiscalYearName(fiscalYear.getName())
                 .fiscalYearStartDate(fiscalYear.getStartDate())
                 .fiscalYearEndDate(fiscalYear.getEndDate())
+                .settlementDate(settlementDate)
                 .type(type)
                 .rows(toExecutionRows(tree, tree.flatten(), records, recordType))
                 .totalBudgetedAmount(totalBudgetedAmount)
@@ -216,12 +222,29 @@ public class ReportServiceImpl implements ReportService {
     @Override
     public void logOutput(ReportType reportType, ReportOutputType outputType, Long fiscalYearId, LocalDate startDate,
             LocalDate endDate) {
-        String target = findFiscalYear(fiscalYearId).getName();
+        FiscalYear fiscalYear = findFiscalYear(fiscalYearId);
+        String target = fiscalYear.getName();
         if (reportType.isWeekly()) {
             validatePeriod(startDate, endDate);
             target += " (" + startDate + " ~ " + endDate + ")";
+        } else if (reportType.hasSettlementDate()) {
+            // 결산 기간을 적는다. 결산일이 회계 연도의 종료일이어도 적어 어느 날까지 결산한 것인지 남긴다.
+            validateSettlementDate(fiscalYear, endDate);
+            target += " (" + fiscalYear.getStartDate() + " ~ " + endDate + ")";
         }
         activityLogService.logReportPrint(reportType.getLabel(), target, outputType.getLabel());
+    }
+
+    /**
+     * 결산일이 회계 연도의 기간 안에 있는지 확인한다.
+     */
+    private void validateSettlementDate(FiscalYear fiscalYear, LocalDate settlementDate) {
+        if (settlementDate == null) {
+            throw new IllegalArgumentException("결산일을 지정해주세요.");
+        }
+        if (settlementDate.isBefore(fiscalYear.getStartDate()) || settlementDate.isAfter(fiscalYear.getEndDate())) {
+            throw new IllegalArgumentException("결산일은 회계 연도의 기간 안에서 정해주세요.");
+        }
     }
 
     private void validatePeriod(LocalDate startDate, LocalDate endDate) {
@@ -261,6 +284,16 @@ public class ReportServiceImpl implements ReportService {
                         .endDate(endDate)
                         .build(),
                 null));
+    }
+
+    /**
+     * 회계 연도에 속한 내역 중 결산일까지(결산일 포함)의 내역을 조회한다.
+     */
+    private List<FinancialRecord> findRecordsUntil(Long fiscalYearId, LocalDate settlementDate) {
+        return findRecords(fiscalYearId, null).stream()
+                .filter(record -> !record.getDate()
+                        .isAfter(settlementDate))
+                .toList();
     }
 
     private BudgetTree loadTree(Long fiscalYearId, BudgetType type) {
